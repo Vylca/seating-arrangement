@@ -208,6 +208,7 @@ export function makeProject(): Project {
     rooms: [makeRoom('Room 1', 'rows')],
     classes: [],
     plans: [],
+    groupPlans: [],
     autoSort: { ...DEFAULT_AUTOSORT },
   };
 }

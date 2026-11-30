@@ -33,6 +33,8 @@ export interface SolverInput {
   current: Record<string, string>;
   settings: AutoSortSettings;
   seed?: number;
+  /** Groups mode: pushes towards evenly sized groups when there are spare places. */
+  groupSizeWeight?: number;
 }
 
 /** Build solver input from a room, a class and the current plan. */
@@ -96,6 +98,7 @@ export interface CostBreakdown {
   front: number;
   isolation: number;
   stability: number;
+  balance: number;
 }
 
 export interface SolverResult {
@@ -135,6 +138,7 @@ interface Weights {
   fill: number;
   iso: number;
   stab: number;
+  size: number;
 }
 
 export function weightsFor(s: AutoSortSettings): Weights {
@@ -152,6 +156,7 @@ export function weightsFor(s: AutoSortSettings): Weights {
     fill: s.fillFrontWeight * 1,
     iso: s.avoidIsolatedWeight * 2,
     stab: s.stabilityWeight * 1,
+    size: 0,
   };
 }
 
@@ -201,6 +206,7 @@ export class SeatSolver {
     this.S = students.length;
     this.M = Math.max(this.N, this.S);
     this.w = weightsFor(settings);
+    this.w.size = input.groupSizeWeight ?? 0;
     this.mode = settings.academicMode;
     this.rand = mulberry32(input.seed ?? (Date.now() ^ 0x9e3779b9));
 
@@ -389,7 +395,7 @@ export class SeatSolver {
   private groupCost(g: number): number {
     const cnt = this.gCnt[g];
     if (cnt === 0) return 0;
-    let c = (this.w.disG * (this.gD[g] * this.gD[g] - this.gD2[g])) / 2;
+    let c = (this.w.disG * (this.gD[g] * this.gD[g] - this.gD2[g])) / 2 + this.w.size * cnt * cnt;
     if (this.w.acaGroup) {
       const dev = this.gA[g] / cnt - this.meanA;
       c += this.w.acaGroup * cnt * dev * dev;
@@ -508,7 +514,7 @@ export class SeatSolver {
 
   /** Full cost, recomputed from scratch, with a per-category breakdown. */
   fullCost(): { total: number; breakdown: CostBreakdown } {
-    const b: CostBreakdown = { incompatible: 0, compatible: 0, disruption: 0, academic: 0, front: 0, isolation: 0, stability: 0 };
+    const b: CostBreakdown = { incompatible: 0, compatible: 0, disruption: 0, academic: 0, front: 0, isolation: 0, stability: 0, balance: 0 };
     const A = this.A;
     for (let i = 0; i < this.M; i++) {
       const s = A[i];
@@ -543,6 +549,7 @@ export class SeatSolver {
       const cnt = this.gCnt[g];
       if (!cnt) continue;
       b.disruption += (this.w.disG * (this.gD[g] * this.gD[g] - this.gD2[g])) / 2;
+      b.balance += this.w.size * cnt * cnt;
       if (this.w.acaGroup) {
         const dev = this.gA[g] / cnt - this.meanA;
         b.academic += this.w.acaGroup * cnt * dev * dev;

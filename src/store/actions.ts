@@ -1,8 +1,9 @@
 import type { Draft } from 'immer';
-import type { ClassGroup, Plan, Project, RelationType, Room, Student, Table } from '../types';
+import type { ClassGroup, GroupPlan, GroupSetup, Plan, Project, RelationType, Room, Student, Table } from '../types';
 import { useStore, fixSelectionRefs } from './store';
 import { uid } from '../lib/ids';
 import { makeRoom, tableFromDef, type FurnitureDef, type RoomPreset } from '../lib/templates';
+import { DEFAULT_GROUP_SETUP } from '../lib/groups';
 import { normalizeAngle, rotateAround, roomSeats, type Vec } from '../lib/geometry';
 
 const S = () => useStore.getState();
@@ -205,6 +206,7 @@ export function deleteClass(classId: string) {
   S().update((d) => {
     d.classes = d.classes.filter((c) => c.id !== classId);
     d.plans = d.plans.filter((p) => p.classId !== classId);
+    d.groupPlans = d.groupPlans.filter((p) => p.classId !== classId);
   });
   fixSelectionRefs();
 }
@@ -235,6 +237,11 @@ export function deleteStudents(classId: string, ids: string[]) {
       if (p.classId !== classId) continue;
       for (const [seat, sid] of Object.entries(p.seats)) if (set.has(sid)) delete p.seats[seat];
       p.locked = p.locked.filter((x) => !set.has(x));
+    }
+    for (const gp of d.groupPlans) {
+      if (gp.classId !== classId) continue;
+      for (const g of gp.groups) g.members = g.members.filter((m) => !set.has(m));
+      gp.locked = gp.locked.filter((x) => !set.has(x));
     }
   });
 }
@@ -286,6 +293,11 @@ export function importClasses(classes: ClassGroup[], strategy: 'merge' | 'replac
           if (p.classId !== existing.id) continue;
           for (const [seat, sid] of Object.entries(p.seats)) if (!valid.has(sid)) delete p.seats[seat];
           p.locked = p.locked.filter((x) => valid.has(x));
+        }
+        for (const gp of d.groupPlans) {
+          if (gp.classId !== existing.id) continue;
+          for (const g of gp.groups) g.members = g.members.filter((m) => valid.has(m));
+          gp.locked = gp.locked.filter((x) => valid.has(x));
         }
       } else {
         // merge: update matching students, add new ones, add relations.
@@ -370,5 +382,123 @@ export function applyAssignments(classId: string, roomId: string, seats: Record<
 export function setAutoSortSettings(patch: Partial<Project['autoSort']>) {
   S().updateTransient((d) => {
     Object.assign(d.autoSort, patch);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Groups (no room: lists of students)
+// ---------------------------------------------------------------------------
+
+export function findGroupPlan(p: Project, classId: string): GroupPlan | undefined {
+  return p.groupPlans.find((g) => g.classId === classId);
+}
+
+function ensureGroupPlan(d: Draft<Project>, classId: string): Draft<GroupPlan> {
+  let gp = d.groupPlans.find((g) => g.classId === classId);
+  if (!gp) {
+    d.groupPlans.push({ id: uid('gp'), classId, groups: [], locked: [], setup: { ...DEFAULT_GROUP_SETUP } });
+    gp = d.groupPlans[d.groupPlans.length - 1];
+  }
+  return gp;
+}
+
+function nextGroupName(gp: Draft<GroupPlan>): string {
+  let n = gp.groups.length + 1;
+  while (gp.groups.some((g) => g.name === `Group ${n}`)) n++;
+  return `Group ${n}`;
+}
+
+/** Replace all groups with empty groups of the given sizes. */
+export function createGroups(classId: string, sizes: number[]) {
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    gp.groups = sizes.map((capacity, i) => ({ id: uid('g'), name: `Group ${i + 1}`, capacity, members: [] }));
+    gp.locked = [];
+  });
+}
+
+export function addGroup(classId: string, capacity = 4) {
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    gp.groups.push({ id: uid('g'), name: nextGroupName(gp), capacity, members: [] });
+  });
+}
+
+/** Rename or resize a group. Students beyond a smaller size go back to the list. */
+export function updateGroup(classId: string, groupId: string, patch: { name?: string; capacity?: number }) {
+  S().update((d) => {
+    const g = ensureGroupPlan(d, classId).groups.find((x) => x.id === groupId);
+    if (!g) return;
+    if (patch.name !== undefined) g.name = patch.name;
+    if (patch.capacity !== undefined) {
+      g.capacity = Math.max(1, Math.min(40, patch.capacity));
+      if (g.members.length > g.capacity) g.members = g.members.slice(0, g.capacity);
+    }
+  });
+}
+
+export function deleteGroup(classId: string, groupId: string) {
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    gp.groups = gp.groups.filter((g) => g.id !== groupId);
+  });
+}
+
+/**
+ * Put a student in a group (or back in the list with groupId = null). Dropping onto another
+ * student (`swapWith`) swaps them. Returns false if the group is full.
+ */
+export function moveToGroup(classId: string, studentId: string, groupId: string | null, swapWith?: string): boolean {
+  const gp0 = findGroupPlan(S().project, classId);
+  const target = gp0?.groups.find((g) => g.id === groupId);
+  const from = gp0?.groups.find((g) => g.members.includes(studentId));
+  if (target && !swapWith && from?.id !== target.id && target.members.length >= target.capacity) return false;
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    const src = gp.groups.find((g) => g.members.includes(studentId));
+    const dst = gp.groups.find((g) => g.id === groupId);
+    if (swapWith && dst && dst.members.includes(swapWith)) {
+      if (src === dst) return;
+      const i = dst.members.indexOf(swapWith);
+      dst.members[i] = studentId;
+      if (src) src.members[src.members.indexOf(studentId)] = swapWith;
+      return;
+    }
+    if (src === dst) return;
+    if (src) src.members = src.members.filter((m) => m !== studentId);
+    if (dst) dst.members.push(studentId);
+  });
+  return true;
+}
+
+export function toggleGroupLock(classId: string, studentId: string) {
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    if (gp.locked.includes(studentId)) gp.locked = gp.locked.filter((x) => x !== studentId);
+    else gp.locked.push(studentId);
+  });
+}
+
+/** Empty every group (locked students stay). */
+export function clearGroups(classId: string) {
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    const locked = new Set(gp.locked);
+    for (const g of gp.groups) g.members = g.members.filter((m) => locked.has(m));
+  });
+}
+
+export function applyGroupMembers(classId: string, members: Record<string, string[]>) {
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    for (const g of gp.groups) if (members[g.id]) g.members = [...members[g.id]];
+  });
+}
+
+/** Setup inputs are remembered per class but are not undo steps. */
+export function setGroupSetup(classId: string, patch: Partial<GroupSetup>) {
+  S().updateTransient((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    gp.setup = { ...gp.setup, ...patch };
   });
 }

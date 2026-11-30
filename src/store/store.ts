@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ColorBy, Mode, Project } from '../types';
 import { DEFAULT_AUTOSORT, makeProject, type FurnitureDef } from '../lib/templates';
+import { DEFAULT_GROUP_SETUP } from '../lib/groups';
 
 const HISTORY_LIMIT = 150;
 const AUTOSAVE_KEY = 'seating-planner:autosave:v1';
@@ -250,6 +251,18 @@ export function normalizeProject(raw: unknown): Project {
       roomId: String(pl.roomId),
       seats: { ...(pl.seats ?? {}) },
       locked: [...(pl.locked ?? [])],
+    })),
+    groupPlans: (p.groupPlans ?? []).map((gp) => ({
+      id: String(gp.id),
+      classId: String(gp.classId),
+      groups: (gp.groups ?? []).map((g, i) => ({
+        id: String(g.id),
+        name: String(g.name ?? `Group ${i + 1}`),
+        capacity: Math.max(1, Number(g.capacity) || 4),
+        members: (g.members ?? []).map(String),
+      })),
+      locked: [...(gp.locked ?? [])],
+      setup: { ...DEFAULT_GROUP_SETUP, ...(gp.setup ?? {}) },
     })),
     autoSort: { ...DEFAULT_AUTOSORT, ...(p.autoSort ?? {}) },
   };

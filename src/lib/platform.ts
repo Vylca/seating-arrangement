@@ -9,6 +9,7 @@ interface DesktopApi {
   saveProject: (args: { path: string | null; content: string; saveAs: boolean; suggestedName: string }) => Promise<string | null>;
   openCsv: () => Promise<{ name: string; data: Uint8Array } | null>;
   saveFile: (args: { data: string | Uint8Array; suggestedName: string; filters?: { name: string; extensions: string[] }[] }) => Promise<string | null>;
+  savePdf: (args: { suggestedName: string; landscape: boolean; pageSize: string }) => Promise<string | null>;
   setDirty: (dirty: boolean) => void;
   setTitle: (title: string, filePath: string | null) => void;
   closeConfirmed: () => void;
@@ -85,6 +86,16 @@ export const platform = {
     if (api) return api.saveFile({ data, suggestedName, filters: [{ name: extensions[0].toUpperCase(), extensions }] });
     download(data, suggestedName, mime);
     return suggestedName;
+  },
+
+  /**
+   * Save the current print view as a PDF. Desktop: native save dialog. Browser: the print
+   * dialog (choose "Save as PDF"). Returns the path, 'printed' or null if cancelled.
+   */
+  async savePdf(suggestedName: string, landscape: boolean, pageSize: string): Promise<string | null> {
+    if (api) return api.savePdf({ suggestedName, landscape, pageSize });
+    window.print();
+    return 'printed';
   },
 
   setDirty(dirty: boolean) {

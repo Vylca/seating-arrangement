@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   saveProject: (args) => ipcRenderer.invoke('project:save', args),
   openCsv: () => ipcRenderer.invoke('csv:open'),
   saveFile: (args) => ipcRenderer.invoke('file:save', args),
+  savePdf: (args) => ipcRenderer.invoke('pdf:save', args),
   setDirty: (dirty) => ipcRenderer.send('window:set-dirty', dirty),
   setTitle: (title, filePath) => ipcRenderer.send('window:set-title', { title, filePath }),
   closeConfirmed: () => ipcRenderer.send('window:close-confirmed'),

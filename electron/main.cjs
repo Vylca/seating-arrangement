@@ -143,9 +143,10 @@ function buildMenu() {
       item('Import Classes from CSV…', 'importCsv', 'CmdOrCtrl+I'),
       item('Save CSV Template…', 'csvTemplate'),
       { type: 'separator' },
-      item('Export Seating Plan as PNG…', 'exportPng', 'Shift+CmdOrCtrl+E'),
-      item('Export Seating Plan as CSV…', 'exportCsv'),
-      item('Print Seating Plan…', 'print', 'CmdOrCtrl+P'),
+      item('Export as PDF…', 'exportPdf', 'CmdOrCtrl+E'),
+      item('Export as PNG…', 'exportPng', 'Shift+CmdOrCtrl+E'),
+      item('Export as CSV…', 'exportCsv'),
+      item('Print…', 'print', 'CmdOrCtrl+P'),
       { type: 'separator' },
       isMac ? { role: 'close' } : { role: 'quit' },
     ],
@@ -171,6 +172,7 @@ function buildMenu() {
       item('Room Layout', 'mode:layout', 'CmdOrCtrl+1'),
       item('Classes', 'mode:classes', 'CmdOrCtrl+2'),
       item('Seating Plan', 'mode:seating', 'CmdOrCtrl+3'),
+      item('Groups', 'mode:groups', 'CmdOrCtrl+4'),
       { type: 'separator' },
       item('Zoom In', 'zoomIn', 'CmdOrCtrl+='),
       item('Zoom Out', 'zoomOut', 'CmdOrCtrl+-'),
@@ -183,7 +185,7 @@ function buildMenu() {
 
   template.push({
     label: 'Arrange',
-    submenu: [item('Auto Sort…', 'autoSort', 'CmdOrCtrl+K'), item('Clear Seating', 'clearSeating')],
+    submenu: [item('Auto Sort…', 'autoSort', 'CmdOrCtrl+K'), item('Clear', 'clearSeating')],
   });
 
   template.push({ role: 'windowMenu' });
@@ -266,6 +268,24 @@ function registerIpc() {
     if (res.canceled || !res.filePath) return null;
     const buf = typeof data === 'string' ? data : Buffer.from(data);
     await fs.writeFile(res.filePath, buf);
+    return res.filePath;
+  });
+
+  // The renderer switches to its print view before calling this, so the PDF contains
+  // exactly what would be printed.
+  ipcMain.handle('pdf:save', async (_e, { suggestedName, landscape, pageSize }) => {
+    const res = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: suggestedName,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    const data = await mainWindow.webContents.printToPDF({
+      landscape: !!landscape,
+      pageSize: pageSize || 'A4',
+      printBackground: true,
+      preferCSSPageSize: true,
+    });
+    await fs.writeFile(res.filePath, data);
     return res.filePath;
   });
 

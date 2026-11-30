@@ -9,9 +9,10 @@ import { roomSeats } from './lib/geometry';
 import { LayoutEditor } from './components/LayoutEditor';
 import { ClassesView } from './components/ClassesView';
 import { SeatingView } from './components/SeatingView';
+import { GroupsView } from './components/GroupsView';
 import { ImportDialog } from './components/ImportDialog';
 import { TableDesigner } from './components/TableDesigner';
-import { Button, IconButton, Modal, Segmented, isTypingTarget } from './components/ui';
+import { Button, IconButton, Menu, MenuItem, Modal, Segmented, isTypingTarget } from './components/ui';
 import {
   IconDownload,
   IconFit,
@@ -83,6 +84,7 @@ export default function App() {
         {mode === 'layout' && <LayoutEditor />}
         {mode === 'classes' && <ClassesView />}
         {mode === 'seating' && <SeatingView />}
+        {mode === 'groups' && <GroupsView />}
       </div>
       <StatusBar />
       {importOpen && <ImportDialog name={importOpen.name} text={importOpen.text} />}
@@ -117,6 +119,7 @@ function TopBar() {
           { value: 'layout', label: 'Room layout', title: `${modKey}1` },
           { value: 'classes', label: 'Classes', title: `${modKey}2` },
           { value: 'seating', label: 'Seating plan', title: `${modKey}3` },
+          { value: 'groups', label: 'Groups', title: `${modKey}4` },
         ]}
       />
       <div className="topbar-right">
@@ -126,14 +129,50 @@ function TopBar() {
         <IconButton label={`Redo (${isMac ? '⇧⌘Z' : 'Ctrl+Y'})`} disabled={!canRedo} onClick={() => commands.redo()}>
           <IconRedo />
         </IconButton>
-        {mode === 'seating' && (
+        {(mode === 'seating' || mode === 'groups') && (
           <>
-            <IconButton label={`Print seating plan (${modKey}P)`} onClick={() => commands.print()}>
+            <IconButton label={`Print (${modKey}P)`} onClick={() => commands.print()}>
               <IconPrint />
             </IconButton>
-            <IconButton label="Export seating plan as PNG" onClick={() => commands.exportPng()}>
-              <IconDownload />
-            </IconButton>
+            <Menu
+              align="right"
+              trigger={(toggle) => (
+                <IconButton label="Export" onClick={toggle}>
+                  <IconDownload />
+                </IconButton>
+              )}
+            >
+              {(close) => (
+                <>
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      void commands.exportPdf();
+                    }}
+                  >
+                    Export as PDF…
+                  </MenuItem>
+                  {mode === 'seating' && (
+                    <MenuItem
+                      onClick={() => {
+                        close();
+                        void commands.exportPng();
+                      }}
+                    >
+                      Export as PNG…
+                    </MenuItem>
+                  )}
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      void commands.exportCsv();
+                    }}
+                  >
+                    Export as CSV…
+                  </MenuItem>
+                </>
+              )}
+            </Menu>
           </>
         )}
         <IconButton label={`Keyboard shortcuts (${modKey}/)`} onClick={() => useStore.setState({ helpOpen: true })}>
@@ -161,7 +200,7 @@ function StatusBar() {
   const cls = useStore((s) => currentClass(s.project, s.classId));
   const selection = useStore((s) => s.selection);
   const seats = roomSeats(room).length;
-  const showCanvas = mode !== 'classes';
+  const showCanvas = mode === 'layout' || mode === 'seating';
   return (
     <footer className="statusbar">
       <div className="status-left">
@@ -185,6 +224,7 @@ function StatusBar() {
           </span>
         )}
         {mode === 'classes' && cls && <span className="status-text">{cls.name}: {cls.students.length} students</span>}
+        {mode === 'groups' && cls && <span className="status-text">{cls.name}: {cls.students.length} students</span>}
       </div>
       {showCanvas && (
         <div className="status-right">
@@ -261,6 +301,16 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ['Unseat', 'Drag back to the list, or select and press ⌫'],
       ['Lock a seat', 'Right-click a student, or select and press L'],
       ['Auto sort', `${modKey}K`],
+    ],
+  ],
+  [
+    'Groups',
+    [
+      ['Suggest groups', 'Enter the groups you have, then pick one of the suggestions'],
+      ['Move a student', 'Drag into another group, or onto a student to swap'],
+      ['Lock in a group', 'Right-click a student, or click the lock'],
+      ['Sort again', `${modKey}K`],
+      ['Save as PDF', `${modKey}E`],
     ],
   ],
   [

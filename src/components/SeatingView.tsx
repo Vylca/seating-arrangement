@@ -40,7 +40,7 @@ export function shortName(s: Student) {
   return `${s.firstName}${last}`.trim() || '—';
 }
 
-function chipFill(s: Student, colorBy: ColorBy) {
+export function chipFill(s: Student, colorBy: ColorBy) {
   if (colorBy === 'disruption') return disruptionColor(s.disruption);
   if (colorBy === 'academic') return academicColor(s.academic);
   return C.chip;
@@ -304,7 +304,7 @@ function Bench({
   );
 }
 
-function DisplayOptions() {
+export function DisplayOptions({ groups = false }: { groups?: boolean }) {
   const colorBy = useStore((s) => s.colorBy);
   const showRelations = useStore((s) => s.showRelations);
   const showNeighbors = useStore((s) => s.showNeighbors);
@@ -336,8 +336,14 @@ function DisplayOptions() {
           <span>{colorBy === 'disruption' ? 'Disruptive' : 'Advanced'}</span>
         </div>
       )}
-      <Toggle checked={showRelations} onChange={(v) => useStore.setState({ showRelations: v })} label="Show relationships" hint="Marks compatible (green) and incompatible (red) neighbours." />
-      <Toggle checked={showNeighbors} onChange={(v) => useStore.setState({ showNeighbors: v })} label="Show who counts as a neighbour" />
+      {groups ? (
+        <Toggle checked={showRelations} onChange={(v) => useStore.setState({ showRelations: v })} label="Show relationships" hint="Marks students who are compatible (green) or incompatible (red) with someone in their group." />
+      ) : (
+        <>
+          <Toggle checked={showRelations} onChange={(v) => useStore.setState({ showRelations: v })} label="Show relationships" hint="Marks compatible (green) and incompatible (red) neighbours." />
+          <Toggle checked={showNeighbors} onChange={(v) => useStore.setState({ showNeighbors: v })} label="Show who counts as a neighbour" />
+        </>
+      )}
     </section>
   );
 }
@@ -713,7 +719,7 @@ function ChecksPanel({ cls, issues, onHighlight }: { cls: ClassGroup; issues: Is
 
 class Cancelled extends Error {}
 
-const ACADEMIC_MODES: { value: AcademicMode; label: string; hint?: string }[] = [
+export const ACADEMIC_MODES: { value: AcademicMode; label: string; hint?: string }[] = [
   { value: 'off', label: 'Ignore' },
   { value: 'balanced', label: 'Balance table groups', hint: 'Each group gets a similar average level.' },
   { value: 'mixed', label: 'Mix levels', hint: 'Stronger students next to students who need support.' },

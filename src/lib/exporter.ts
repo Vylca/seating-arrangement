@@ -61,21 +61,62 @@ export async function svgToPng(svg: string, width: number, height: number, scale
   }
 }
 
-/** Print an SVG using the system print dialog (macOS offers "Save as PDF" there). */
-export function printSvg(svg: string) {
+export type Orientation = 'portrait' | 'landscape';
+
+/** US/Canada/Mexico use Letter paper, everyone else A4. */
+export function paperSize(): 'A4' | 'Letter' {
+  const lang = typeof navigator !== 'undefined' ? navigator.language : 'en-GB';
+  return /^(en-US|en-CA|es-MX|fr-CA)$/i.test(lang) ? 'Letter' : 'A4';
+}
+
+/**
+ * Show `html` as the printable page while `fn` runs (print dialog or PDF rendering),
+ * then restore the normal screen.
+ */
+export async function withPrintView<T>(html: string, orientation: Orientation, fn: () => Promise<T> | T): Promise<T> {
   const root = document.getElementById('print-root');
-  if (!root) return;
-  root.innerHTML = svg;
+  if (!root) throw new Error('Print area missing');
+  const style = document.createElement('style');
+  style.id = 'page-style';
+  style.textContent = `@page { size: ${paperSize()} ${orientation}; margin: 12mm; }`;
+  document.getElementById('page-style')?.remove();
+  document.head.appendChild(style);
+  root.innerHTML = html;
+  root.dataset.orientation = orientation;
   document.body.classList.add('printing');
-  const done = () => {
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  try {
+    return await fn();
+  } finally {
     document.body.classList.remove('printing');
     root.innerHTML = '';
-    window.removeEventListener('afterprint', done);
-  };
-  window.addEventListener('afterprint', done);
-  // Give the browser a frame to lay out the print view.
-  requestAnimationFrame(() => {
+    style.remove();
+  }
+}
+
+/** Open the system print dialog for `html` (macOS offers "Save as PDF" there too). */
+export function printHtml(html: string, orientation: Orientation) {
+  return withPrintView(html, orientation, () => {
     window.print();
-    setTimeout(done, 500);
   });
+}
+
+export function printSvg(svg: string) {
+  return printHtml(svg, 'landscape');
+}
+
+/** A printable sheet of group boxes. */
+export function groupsSheetHtml(title: string, subtitle: string, groups: { name: string; members: string[] }[]): string {
+  const boxes = groups
+    .map(
+      (g) => `<section class="sheet-group">
+        <h2><span>${escapeXml(g.name)}</span><small>${g.members.length}</small></h2>
+        <ol>${g.members.map((m) => `<li>${escapeXml(m)}</li>`).join('') || '<li class="empty">No students</li>'}</ol>
+      </section>`,
+    )
+    .join('');
+  return `<div class="sheet">
+    <header class="sheet-head"><h1>${escapeXml(title)}</h1><p>${escapeXml(subtitle)}</p></header>
+    <div class="sheet-groups">${boxes}</div>
+  </div>`;
 }

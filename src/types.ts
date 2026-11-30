@@ -75,6 +75,34 @@ export interface Plan {
   locked: string[];
 }
 
+/** A group in a grouping (groups mode: no room, just lists of students). */
+export interface Group {
+  id: string;
+  name: string;
+  /** How many students fit in the group. */
+  capacity: number;
+  members: string[];
+}
+
+/** How the "suggest groups" panel describes the groups available. */
+export interface GroupSetup {
+  source: 'uniform' | 'room';
+  count: number;
+  size: number;
+  roomId?: string;
+  ideal: number;
+}
+
+/** The groups for one class. */
+export interface GroupPlan {
+  id: string;
+  classId: string;
+  groups: Group[];
+  /** Students pinned to their current group (auto sort will not move them). */
+  locked: string[];
+  setup: GroupSetup;
+}
+
 export type AcademicMode = 'off' | 'balanced' | 'mixed' | 'similar';
 export type Effort = 'quick' | 'normal' | 'thorough';
 
@@ -107,9 +135,10 @@ export interface Project {
   rooms: Room[];
   classes: ClassGroup[];
   plans: Plan[];
+  groupPlans: GroupPlan[];
   autoSort: AutoSortSettings;
 }
 
-export type Mode = 'layout' | 'classes' | 'seating';
+export type Mode = 'layout' | 'classes' | 'seating' | 'groups';
 
 export type ColorBy = 'none' | 'disruption' | 'academic';

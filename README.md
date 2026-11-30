@@ -37,7 +37,13 @@ The same command works on Linux (installs to `~/.local/share/seating-planner` wi
 - Lock students in place (right-click or L). Auto sort never moves them.
 - Auto sort with settings: keep incompatible students apart (as a strict rule or a weight, optionally off the same table group), seat compatible students together, spread disruptive students, seat them near the front, academic mode (balance groups, mix levels, similar levels), fill the front first, avoid students sitting alone, keep current seats, neighbour distance, effort.
 - Live plan check lists conflicts in the current arrangement, manual or automatic.
-- Colour students by disruption or academic level. Export PNG or CSV, or print (Save as PDF from the macOS print dialog).
+- Colour students by disruption or academic level. Export PDF, PNG or CSV, or print.
+
+**Groups**
+- Work in groups instead of a seating plan: each group is a box with a name, a number of places and a list of students.
+- Say which groups you have ("6 groups of 5 places", or the tables of one of your rooms) and the app lists the even ways to split the class, e.g. 24 students as "4 groups of 5 and 1 group of 4" or "6 groups of 4", marking the one closest to your ideal group size. Picking one makes the groups and sorts students into them.
+- The same auto sort settings apply (incompatible students never in the same group, compatible students together, disruptive students spread out, academic balance), plus drag and drop between groups, swapping, and locking students in a group.
+- Export the groups as a PDF of boxes, print them, or export CSV.
 
 Projects are saved as `.seatplan` files (JSON). Work is also autosaved locally so nothing is lost if the app closes.
 
@@ -89,9 +95,9 @@ Each setting adds a cost to an arrangement. The solver (simulated annealing with
 
 ```
 electron/        main process (window, native menus, file dialogs) and preload bridge
-src/lib/         geometry, snapping, CSV import, solver, export (framework-free, unit tested)
+src/lib/         geometry, snapping, CSV import, solver, groups, export (framework-free, unit tested)
 src/store/       app state (zustand) with undo/redo and autosave, domain actions
-src/components/  Room layout, Classes, Seating plan views and shared controls
+src/components/  Room layout, Classes, Seating plan and Groups views, shared controls
 tests/           vitest unit tests
 ```
 
