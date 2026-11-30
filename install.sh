@@ -87,8 +87,11 @@ main() {
   TMP="$(mktemp -d)"
   trap 'rm -rf "${TMP:-}"' EXIT
   curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" | tar -xz -C "$TMP"
+  local extracted
+  extracted="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)"
+  [ -n "$extracted" ] || die "The download was empty. Please try again."
   rm -rf "$SRC"
-  mv "$TMP"/*/ "$SRC"
+  mv "$extracted" "$SRC"
 
   # 4. Build.
   say "Installing build tools (first run takes a few minutes)"
