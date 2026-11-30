@@ -1,0 +1,29 @@
+Classe;Prénom;Nom;Comportement;Niveau;Affinités;À éviter
+5A;Emma;Martin;1;4;Lucas Bernard;Hugo Petit
+5A;Lucas;Bernard;2;3;Emma Martin;
+5A;Hugo;Petit;5;2;;Emma Martin | Léa Dubois | Nathan Leroy
+5A;Léa;Dubois;0;5;Chloé Moreau;Hugo Petit
+5A;Nathan;Leroy;4;2;;Hugo Petit
+5A;Chloé;Moreau;1;4;Léa Dubois;
+5A;Louis;Simon;3;3;;Jules Laurent
+5A;Manon;Michel;0;4;Camille Garcia;
+5A;Jules;Laurent;4;1;;Louis Simon
+5A;Camille;Garcia;1;3;Manon Michel;
+5A;Arthur;David;2;3;;
+5A;Inès;Bertrand;0;5;;
+5A;Gabriel;Roux;3;2;Raphaël Vincent;
+5A;Jade;Fournier;1;4;;
+5A;Raphaël;Vincent;2;3;Gabriel Roux;
+5A;Louise;Morel;0;3;;
+5A;Adam;Girard;5;2;;Paul André
+5A;Alice;André;1;4;;
+5A;Paul;André;3;3;;Adam Girard
+5A;Lina;Lefèvre;0;5;;
+5A;Tom;Mercier;2;2;;
+5A;Rose;Dupont;1;4;;
+5A;Théo;Lambert;4;3;;
+5A;Zoé;Bonnet;0;3;;
+5B;Noah;Thomas;3;3;Ambre Robert;
+5B;Ambre;Robert;1;4;Noah Thomas;
+5B;Sacha;Richard;2;2;;Eva Durand
+5B;Eva;Durand;0;5;;Sacha Richard
