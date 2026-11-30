@@ -17,6 +17,7 @@
   --warn: #b26c0b;
   --warn-soft: #fdf2e1;
   --focus: 0 0 0 3px rgba(47, 85, 212, 0.28);
+  --grid-line: #edf1f5;
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
   color-scheme: light;
 }
@@ -964,6 +965,101 @@ select.field {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.palette-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.palette-section + .palette-section {
+  margin-top: 4px;
+}
+
+.palette-cell {
+  position: relative;
+  display: flex;
+}
+
+.palette-cell .palette-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.palette-actions {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: none;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 3px rgba(29, 35, 48, 0.15);
+}
+
+.palette-cell:hover .palette-actions,
+.palette-cell:focus-within .palette-actions {
+  display: inline-flex;
+}
+
+.palette-actions .icon-btn {
+  width: 22px;
+  height: 22px;
+}
+
+.palette-new {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--text-2);
+  justify-content: center;
+  cursor: default;
+}
+
+.palette-new svg {
+  margin: 6px 0 8px;
+  color: var(--accent);
+}
+
+.palette-new:hover {
+  background: var(--surface);
+}
+
+.designer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  align-items: start;
+}
+
+.designer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.designer-preview {
+  height: 280px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: #fff;
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 16px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.designer-preview svg {
+  width: 100%;
+  height: 100%;
+}
+
+.hint-warn {
+  color: var(--warn);
 }
 
 .palette-item {

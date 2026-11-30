@@ -1,75 +1,117 @@
-import type { AutoSortSettings, Project, Room, Table } from '../types';
+import type { AutoSortSettings, Project, RectSeats, Room, Table, TableRole, TableShape } from '../types';
 import { uid } from './ids';
 
-export interface TableTemplate {
+
+export type FurnitureSection = 'groups' | 'desks' | 'front' | 'custom';
+
+/** A furniture type shown in the palette. Built-in types are fixed; custom ones live in the user's library. */
+export interface FurnitureDef {
   key: string;
   name: string;
-  hint: string;
-  make: () => Omit<Table, 'id' | 'x' | 'y'>;
+  section: FurnitureSection;
+  shape: TableShape;
+  role: TableRole;
+  /** Width (or diameter for round tables) and depth, in cm. */
+  w: number;
+  h: number;
+  seats: RectSeats;
+  roundSeats: number;
+  label?: string;
 }
 
 const none = { top: 0, bottom: 0, left: 0, right: 0 };
 
-export const TABLE_TEMPLATES: TableTemplate[] = [
-  {
-    key: 'single',
-    name: 'Single desk',
-    hint: '1 seat',
-    make: () => ({ shape: 'rect', role: 'student', w: 70, h: 50, rotation: 0, seats: { ...none, bottom: 1 }, roundSeats: 0 }),
-  },
-  {
-    key: 'double',
-    name: 'Double desk',
-    hint: '2 seats',
-    make: () => ({ shape: 'rect', role: 'student', w: 130, h: 50, rotation: 0, seats: { ...none, bottom: 2 }, roundSeats: 0 }),
-  },
-  {
-    key: 'triple',
-    name: 'Bench desk',
-    hint: '3 seats',
-    make: () => ({ shape: 'rect', role: 'student', w: 180, h: 50, rotation: 0, seats: { ...none, bottom: 3 }, roundSeats: 0 }),
-  },
-  {
-    key: 'group4',
-    name: 'Group table',
-    hint: '4 seats',
-    make: () => ({ shape: 'rect', role: 'student', w: 120, h: 80, rotation: 0, seats: { ...none, top: 2, bottom: 2 }, roundSeats: 0 }),
-  },
-  {
-    key: 'group6',
-    name: 'Long table',
-    hint: '6 seats',
-    make: () => ({ shape: 'rect', role: 'student', w: 180, h: 80, rotation: 0, seats: { ...none, top: 3, bottom: 3 }, roundSeats: 0 }),
-  },
-  {
-    key: 'round4',
-    name: 'Round table',
-    hint: '4 seats',
-    make: () => ({ shape: 'round', role: 'student', w: 100, h: 100, rotation: 0, seats: { ...none }, roundSeats: 4 }),
-  },
-  {
-    key: 'round6',
-    name: 'Large round',
-    hint: '6 seats',
-    make: () => ({ shape: 'round', role: 'student', w: 130, h: 130, rotation: 0, seats: { ...none }, roundSeats: 6 }),
-  },
-  {
-    key: 'teacher',
-    name: 'Teacher desk',
-    hint: 'Front of room',
-    make: () => ({ shape: 'rect', role: 'teacher', w: 140, h: 70, rotation: 0, seats: { ...none }, roundSeats: 0, label: 'Teacher' }),
-  },
-  {
-    key: 'board',
-    name: 'Board',
-    hint: 'Front of room',
-    make: () => ({ shape: 'rect', role: 'board', w: 300, h: 12, rotation: 0, seats: { ...none }, roundSeats: 0, label: 'Board' }),
-  },
+const rect = (key: string, name: string, section: FurnitureSection, w: number, h: number, seats: Partial<RectSeats>): FurnitureDef => ({
+  key,
+  name,
+  section,
+  shape: 'rect',
+  role: 'student',
+  w,
+  h,
+  seats: { ...none, ...seats },
+  roundSeats: 0,
+});
+
+const round = (key: string, name: string, d: number, n: number): FurnitureDef => ({
+  key,
+  name,
+  section: 'groups',
+  shape: 'round',
+  role: 'student',
+  w: d,
+  h: d,
+  seats: { ...none },
+  roundSeats: n,
+});
+
+export const BUILT_IN_FURNITURE: FurnitureDef[] = [
+  rect('group3', 'Group of 3', 'groups', 120, 70, { bottom: 2, top: 1 }),
+  rect('group4', 'Group of 4', 'groups', 120, 80, { top: 2, bottom: 2 }),
+  rect('group5', 'Group of 5', 'groups', 150, 80, { top: 2, bottom: 2, right: 1 }),
+  rect('group6', 'Group of 6', 'groups', 180, 80, { top: 3, bottom: 3 }),
+  round('round4', 'Round, 4', 100, 4),
+  round('round6', 'Round, 6', 130, 6),
+  rect('single', 'Single desk', 'desks', 70, 50, { bottom: 1 }),
+  rect('double', 'Double desk', 'desks', 130, 50, { bottom: 2 }),
+  rect('triple', 'Bench desk', 'desks', 180, 50, { bottom: 3 }),
+  { ...rect('teacher', 'Teacher desk', 'front', 140, 70, {}), role: 'teacher', label: 'Teacher' },
+  { ...rect('board', 'Board', 'front', 300, 12, {}), role: 'board', label: 'Board' },
 ];
 
-export function makeTable(templateKey: string, x: number, y: number): Table {
-  const tpl = TABLE_TEMPLATES.find((t) => t.key === templateKey) ?? TABLE_TEMPLATES[1];
-  return { id: uid('t'), x, y, ...tpl.make() };
+export const SECTION_NAMES: Record<FurnitureSection, string> = {
+  groups: 'Group tables',
+  desks: 'Desks',
+  front: 'Front of room',
+  custom: 'My tables',
+};
+
+export function defSeatCount(d: Pick<FurnitureDef, 'role' | 'shape' | 'seats' | 'roundSeats'>): number {
+  if (d.role !== 'student') return 0;
+  if (d.shape === 'round') return d.roundSeats;
+  return d.seats.top + d.seats.bottom + d.seats.left + d.seats.right;
+}
+
+export function defHint(d: FurnitureDef): string {
+  if (d.role !== 'student') return 'Front of room';
+  const n = defSeatCount(d);
+  return `${n} ${n === 1 ? 'seat' : 'seats'}`;
+}
+
+export function tableFromDef(def: FurnitureDef, x: number, y: number): Table {
+  return {
+    id: uid('t'),
+    x,
+    y,
+    shape: def.shape,
+    role: def.role,
+    w: def.w,
+    h: def.shape === 'round' ? def.w : def.h,
+    rotation: 0,
+    seats: { ...def.seats },
+    roundSeats: def.roundSeats,
+    label: def.label,
+  };
+}
+
+/** Furniture type describing an existing table (used by "Save as table type"). */
+export function defFromTable(t: Table, name: string): FurnitureDef {
+  return {
+    key: uid('f'),
+    name,
+    section: 'custom',
+    shape: t.shape,
+    role: 'student',
+    w: t.w,
+    h: t.shape === 'round' ? t.w : t.h,
+    seats: { ...t.seats },
+    roundSeats: t.roundSeats,
+  };
+}
+
+export function makeTable(key: string, x: number, y: number, extra: FurnitureDef[] = []): Table {
+  const def = BUILT_IN_FURNITURE.find((d) => d.key === key) ?? extra.find((d) => d.key === key) ?? BUILT_IN_FURNITURE[1];
+  return tableFromDef(def, x, y);
 }
 
 export const DEFAULT_AUTOSORT: AutoSortSettings = {

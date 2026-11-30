@@ -177,3 +177,9 @@ export const IconSelectGroup = (p: P) => (
     <rect x="8.5" y="5" width="3" height="6" rx=".5" />
   </Svg>
 );
+export const IconPencil = (p: P) => (
+  <Svg {...p}>
+    <path d="M10.5 2.5 13.5 5.5 5.5 13.5H2.5V10.5z" />
+    <path d="m9 4 3 3" />
+  </Svg>
+);

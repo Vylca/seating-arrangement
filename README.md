@@ -21,7 +21,8 @@ The same command works on Linux (installs to `~/.local/share/seating-planner` wi
 ## Features
 
 **Room layout**
-- Drag furniture (single/double/bench desks, group and round tables, teacher desk, board) onto a room drawn to scale in centimetres.
+- Drag furniture onto a room drawn to scale in centimetres: group tables for 3, 4, 5 and 6 students, round tables, single/double/bench desks, teacher desk and board.
+- Design your own table types (rectangle or round, any size, seats on each side) under **My tables**, or save any table on the plan with "Save to My tables". Your table types are kept with the app and available in every project.
 - Tables snap when their edges meet, including rotated tables, round tables and room walls. Ends and centres align automatically. Hold Option to place freely.
 - Pivot with the handle above a table (snaps to 15° steps and to the angle of nearby tables), or with R, Shift+R, `[` and `]`.
 - Multi-select (box or Shift-click), double-click to select joined tables, duplicate, nudge, undo/redo.

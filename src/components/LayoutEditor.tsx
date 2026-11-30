@@ -28,7 +28,18 @@ import {
   tableSeats,
 } from '../lib/geometry';
 import { computeSnap, snapRotation, type SnapGuide } from '../lib/snapping';
-import { ROOM_PRESETS, TABLE_TEMPLATES, makeTable } from '../lib/templates';
+import {
+  BUILT_IN_FURNITURE,
+  ROOM_PRESETS,
+  SECTION_NAMES,
+  defFromTable,
+  defHint,
+  tableFromDef,
+  type FurnitureDef,
+  type FurnitureSection,
+} from '../lib/templates';
+import { findFurniture, useLibrary } from '../store/library';
+import { uid } from '../lib/ids';
 import { C, FONT } from '../lib/theme';
 import { isMac, modKey } from '../lib/platform';
 import { useViewport, viewportCenter } from './canvas/useViewport';
@@ -37,6 +48,7 @@ import { Button, IconButton, Menu, MenuItem, NumberField, Stepper, TextField, is
 import {
   IconChevronDown,
   IconCopy,
+  IconPencil,
   IconPlus,
   IconRotateLeft,
   IconRotateRight,
@@ -280,18 +292,19 @@ function LayoutCanvas() {
     e.preventDefault();
     setDropHint(false);
     const key = e.dataTransfer.getData('application/x-seating-template');
-    if (!key) return;
+    const def = key ? findFurniture(key) : undefined;
+    if (!def) return;
     const p = toWorld(e.clientX, e.clientY);
     const at = { x: Math.round(p.x / GRID) * GRID, y: Math.round(p.y / GRID) * GRID };
     // Snap the new table against the existing layout before inserting it.
-    const probe = makeTable(key, at.x, at.y);
+    const probe = tableFromDef(def, at.x, at.y);
     const r = currentRoom();
     if (edgeSnap) {
       const snap = computeSnap([probe], r.tables, r, { x: 0, y: 0 }, SNAP_PX / view.scale);
       at.x += snap.dx;
       at.y += snap.dy;
     }
-    addTable(key, at);
+    addTable(def, at);
   };
 
   const single = selection.length === 1 ? room.tables.find((t) => t.id === selection[0]) : undefined;
@@ -388,8 +401,8 @@ function LayoutCanvas() {
 // Palette
 // ---------------------------------------------------------------------------
 
-function TemplateIcon({ templateKey }: { templateKey: string }) {
-  const t = useMemo(() => makeTable(templateKey, 0, 0), [templateKey]);
+function TemplateIcon({ def }: { def: FurnitureDef }) {
+  const t = useMemo(() => tableFromDef(def, 0, 0), [def]);
   const pts = [...tablePolygon(t), ...tableSeats(t).flatMap((s) => [{ x: s.x - 22, y: s.y - 22 }, { x: s.x + 22, y: s.y + 22 }])];
   const b = boundsOf(pts);
   const pad = 6;
@@ -400,45 +413,110 @@ function TemplateIcon({ templateKey }: { templateKey: string }) {
   );
 }
 
-function FurniturePalette() {
-  const addAtCenter = (key: string) => {
-    const r = currentRoom();
-    const c = viewportCenter.current;
-    const at = c ? { ...c } : { x: r.width / 2, y: r.height / 2 };
-    at.x = Math.min(r.width - 60, Math.max(60, at.x));
-    at.y = Math.min(r.height - 60, Math.max(60, at.y));
-    // Nudge so repeated clicks do not stack exactly.
-    const taken = (x: number, y: number) => r.tables.some((t) => Math.abs(t.x - x) < 10 && Math.abs(t.y - y) < 10);
-    while (taken(at.x, at.y)) {
-      at.x += 30;
-      at.y += 30;
-    }
-    addTable(key, { x: Math.round(at.x / GRID) * GRID, y: Math.round(at.y / GRID) * GRID });
-  };
+const NEW_TABLE: Omit<FurnitureDef, 'key'> = {
+  name: '',
+  section: 'custom',
+  shape: 'rect',
+  role: 'student',
+  w: 120,
+  h: 80,
+  seats: { top: 2, bottom: 2, left: 0, right: 0 },
+  roundSeats: 0,
+};
 
+function addAtCenter(def: FurnitureDef) {
+  const r = currentRoom();
+  const c = viewportCenter.current;
+  const at = c ? { ...c } : { x: r.width / 2, y: r.height / 2 };
+  at.x = Math.min(r.width - 60, Math.max(60, at.x));
+  at.y = Math.min(r.height - 60, Math.max(60, at.y));
+  // Nudge so repeated clicks do not stack exactly.
+  const taken = (x: number, y: number) => r.tables.some((t) => Math.abs(t.x - x) < 10 && Math.abs(t.y - y) < 10);
+  while (taken(at.x, at.y)) {
+    at.x += 30;
+    at.y += 30;
+  }
+  addTable(def, { x: Math.round(at.x / GRID) * GRID, y: Math.round(at.y / GRID) * GRID });
+}
+
+function PaletteItem({ def, children }: { def: FurnitureDef; children?: React.ReactNode }) {
+  return (
+    <div className="palette-cell">
+      <button
+        type="button"
+        className="palette-item"
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData('application/x-seating-template', def.key);
+          e.dataTransfer.effectAllowed = 'copy';
+        }}
+        onClick={() => addAtCenter(def)}
+        title={`Add ${def.name} (click, or drag onto the room)`}
+      >
+        <TemplateIcon def={def} />
+        <span className="palette-name">{def.name}</span>
+        <span className="palette-hint">{defHint(def)}</span>
+      </button>
+      {children}
+    </div>
+  );
+}
+
+function FurniturePalette() {
+  const custom = useLibrary((s) => s.custom);
+  const sections: FurnitureSection[] = ['groups', 'desks', 'front'];
   return (
     <section className="panel">
       <h3 className="panel-title">Furniture</h3>
-      <div className="palette">
-        {TABLE_TEMPLATES.map((tpl) => (
+      <div className="palette-section">
+        <div className="palette-section-head">
+          <h4 className="sub-title">{SECTION_NAMES.custom}</h4>
+        </div>
+        <div className="palette">
+          {custom.map((def) => (
+            <PaletteItem key={def.key} def={def}>
+              <span className="palette-actions">
+                <IconButton label={`Edit ${def.name}`} onClick={() => useStore.setState({ designer: { def, isNew: false } })}>
+                  <IconPencil size={13} />
+                </IconButton>
+                <IconButton
+                  label={`Delete ${def.name}`}
+                  onClick={async () => {
+                    const ok = await useStore.getState().confirm({
+                      title: `Delete “${def.name}”?`,
+                      message: 'Tables of this type already placed in your rooms stay where they are.',
+                      confirmLabel: 'Delete table type',
+                      danger: true,
+                    });
+                    if (ok) useLibrary.getState().remove(def.key);
+                  }}
+                >
+                  <IconTrash size={13} />
+                </IconButton>
+              </span>
+            </PaletteItem>
+          ))}
           <button
-            key={tpl.key}
             type="button"
-            className="palette-item"
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData('application/x-seating-template', tpl.key);
-              e.dataTransfer.effectAllowed = 'copy';
-            }}
-            onClick={() => addAtCenter(tpl.key)}
-            title={`Add ${tpl.name.toLowerCase()} (click, or drag onto the room)`}
+            className="palette-item palette-new"
+            onClick={() => useStore.setState({ designer: { def: { ...NEW_TABLE, key: uid('f') }, isNew: true } })}
           >
-            <TemplateIcon templateKey={tpl.key} />
-            <span className="palette-name">{tpl.name}</span>
-            <span className="palette-hint">{tpl.hint}</span>
+            <IconPlus size={20} />
+            <span className="palette-name">New table</span>
+            <span className="palette-hint">Your size and seats</span>
           </button>
-        ))}
+        </div>
       </div>
+      {sections.map((sec) => (
+        <div className="palette-section" key={sec}>
+          <h4 className="sub-title">{SECTION_NAMES[sec]}</h4>
+          <div className="palette">
+            {BUILT_IN_FURNITURE.filter((d) => d.section === sec).map((def) => (
+              <PaletteItem key={def.key} def={def} />
+            ))}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }
@@ -638,21 +716,34 @@ function Inspector({ roomId }: { roomId: string }) {
         <>
           <h4 className="sub-title">Seats</h4>
           {t.shape === 'round' ? (
-            <Stepper label="Around" value={t.roundSeats} min={1} max={14} onChange={(v) => updateTable(t.id, { roundSeats: v })} />
+            <Stepper label="Around" value={t.roundSeats} min={1} max={16} onChange={(v) => updateTable(t.id, { roundSeats: v })} />
           ) : (
             <div className="seat-sides">
               <SeatSidesDiagram table={t} />
               <div className="seat-steppers">
-                <Stepper label="Top" value={t.seats.top} max={8} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, top: v } })} />
-                <Stepper label="Bottom" value={t.seats.bottom} max={8} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, bottom: v } })} />
-                <Stepper label="Left" value={t.seats.left} max={4} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, left: v } })} />
-                <Stepper label="Right" value={t.seats.right} max={4} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, right: v } })} />
+                <Stepper label="Top" value={t.seats.top} max={12} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, top: v } })} />
+                <Stepper label="Bottom" value={t.seats.bottom} max={12} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, bottom: v } })} />
+                <Stepper label="Left" value={t.seats.left} max={6} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, left: v } })} />
+                <Stepper label="Right" value={t.seats.right} max={6} onChange={(v) => updateTable(t.id, { seats: { ...t.seats, right: v } })} />
               </div>
             </div>
           )}
         </>
       )}
 
+      {t.role === 'student' && (
+        <div className="button-row">
+          <Button
+            onClick={() => {
+              const n = seatCount(t);
+              useStore.setState({ designer: { def: defFromTable(t, `Table for ${n}`), isNew: true } });
+            }}
+            title="Add a table like this one to My tables"
+          >
+            <IconPlus /> Save to My tables…
+          </Button>
+        </div>
+      )}
       <div className="button-row">
         <Button onClick={() => useStore.setState({ selection: tablesInGroupOf(room, t.id) })}>
           <IconSelectGroup /> Select joined

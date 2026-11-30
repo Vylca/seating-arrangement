@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ColorBy, Mode, Project } from '../types';
-import { DEFAULT_AUTOSORT, makeProject } from '../lib/templates';
+import { DEFAULT_AUTOSORT, makeProject, type FurnitureDef } from '../lib/templates';
 
 const HISTORY_LIMIT = 150;
 const AUTOSAVE_KEY = 'seating-planner:autosave:v1';
@@ -37,6 +37,8 @@ export interface AppState {
   importOpen: { name: string; text: string } | null;
   toasts: Toast[];
   zoom: number;
+  /** Table designer dialog (create or edit a custom table type). */
+  designer: { def: FurnitureDef; isNew: boolean } | null;
   confirmState: (ConfirmOptions & { resolve: (ok: boolean) => void }) | null;
 
   update: (recipe: (draft: Draft<Project>) => void) => void;
@@ -88,6 +90,7 @@ export const useStore = create<AppState>((set, get) => ({
   importOpen: null,
   toasts: [],
   zoom: 1,
+  designer: null,
   confirmState: null,
 
   update: (recipe) => {

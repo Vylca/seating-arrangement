@@ -10,6 +10,7 @@ import { LayoutEditor } from './components/LayoutEditor';
 import { ClassesView } from './components/ClassesView';
 import { SeatingView } from './components/SeatingView';
 import { ImportDialog } from './components/ImportDialog';
+import { TableDesigner } from './components/TableDesigner';
 import { Button, IconButton, Modal, Segmented, isTypingTarget } from './components/ui';
 import {
   IconDownload,
@@ -28,6 +29,7 @@ export default function App() {
   const mode = useStore((s) => s.mode);
   const importOpen = useStore((s) => s.importOpen);
   const helpOpen = useStore((s) => s.helpOpen);
+  const designer = useStore((s) => s.designer);
 
   // Native menu, Finder "open with", and files passed at launch.
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function App() {
       <StatusBar />
       {importOpen && <ImportDialog name={importOpen.name} text={importOpen.text} />}
       {helpOpen && <HelpDialog />}
+      {designer && <TableDesigner key={designer.def.key} initial={designer.def} isNew={designer.isNew} />}
       <ConfirmDialog />
       <Toasts />
     </div>

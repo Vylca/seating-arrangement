@@ -2,7 +2,7 @@ import type { Draft } from 'immer';
 import type { ClassGroup, Plan, Project, RelationType, Room, Student, Table } from '../types';
 import { useStore, fixSelectionRefs } from './store';
 import { uid } from '../lib/ids';
-import { makeRoom, makeTable, type RoomPreset } from '../lib/templates';
+import { makeRoom, tableFromDef, type FurnitureDef, type RoomPreset } from '../lib/templates';
 import { normalizeAngle, rotateAround, roomSeats, type Vec } from '../lib/geometry';
 
 const S = () => useStore.getState();
@@ -103,8 +103,8 @@ export function updateRoom(roomId: string, patch: Partial<Pick<Room, 'name' | 'w
   });
 }
 
-export function addTable(templateKey: string, at: Vec): Table {
-  const t = makeTable(templateKey, Math.round(at.x), Math.round(at.y));
+export function addTable(def: FurnitureDef, at: Vec): Table {
+  const t = tableFromDef(def, Math.round(at.x), Math.round(at.y));
   const roomId = S().roomId;
   S().update((d) => {
     draftRoom(d, roomId)?.tables.push(t);
