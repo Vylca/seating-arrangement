@@ -502,3 +502,33 @@ export function setGroupSetup(classId: string, patch: Partial<GroupSetup>) {
     gp.setup = { ...gp.setup, ...patch };
   });
 }
+
+/**
+ * Swap the positions of two groups. Groups still called "Group N" are renumbered by
+ * position, so swapping Group 1 and Group 3 swaps which students are Group 1 and Group 3.
+ */
+export function swapGroups(classId: string, aId: string, bId: string) {
+  if (aId === bId) return;
+  S().update((d) => {
+    const gp = ensureGroupPlan(d, classId);
+    const i = gp.groups.findIndex((g) => g.id === aId);
+    const j = gp.groups.findIndex((g) => g.id === bId);
+    if (i < 0 || j < 0) return;
+    const a = gp.groups[i];
+    gp.groups[i] = gp.groups[j];
+    gp.groups[j] = a;
+    const isDefault = (name: string) => /^Group \d+$/.test(name);
+    gp.groups.forEach((g, k) => {
+      if (isDefault(g.name)) g.name = `Group ${k + 1}`;
+    });
+  });
+}
+
+/** Replace the class's seating plan in a room (used to seat groups at tables). */
+export function replaceSeating(classId: string, roomId: string, seats: Record<string, string>) {
+  S().update((d) => {
+    const plan = ensurePlan(d, classId, roomId);
+    plan.seats = { ...seats };
+    plan.locked = [];
+  });
+}

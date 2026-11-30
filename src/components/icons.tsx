@@ -183,3 +183,13 @@ export const IconPencil = (p: P) => (
     <path d="m9 4 3 3" />
   </Svg>
 );
+export const IconGrip = (p: P) => (
+  <Svg {...p} strokeWidth={2.2}>
+    <path d="M6 3.5v.01M10 3.5v.01M6 8v.01M10 8v.01M6 12.5v.01M10 12.5v.01" />
+  </Svg>
+);
+export const IconChair = (p: P) => (
+  <Svg {...p}>
+    <path d="M4.5 2.5h7v6h-7zM3.5 8.5h9M5 8.5v5M11 8.5v5" />
+  </Svg>
+);

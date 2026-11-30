@@ -12,7 +12,10 @@ import {
   fullName,
   moveToGroup,
   setAutoSortSettings,
+  findPlan,
+  replaceSeating,
   setGroupSetup,
+  swapGroups,
   toggleGroupLock,
   updateGroup,
 } from '../store/actions';
@@ -21,7 +24,10 @@ import {
   buildGroupSolverInput,
   capacitiesFromSetup,
   groupAssignment,
+  matchGroupsToTables,
   membersFromSeats,
+  roomTableGroups,
+  seatGroupsInRoom,
   recommendedOption,
   suggestGroupings,
   validGroups,
@@ -32,8 +38,16 @@ import { DEFAULT_AUTOSORT } from '../lib/templates';
 import { bus } from '../lib/bus';
 import { DisplayOptions, chipFill } from './SeatingView';
 import { Button, IconButton, NumberField, Segmented, Slider, Stepper, TextField, Toggle } from './ui';
-import { IconBroom, IconLock, IconPlus, IconSearch, IconSparkle, IconTrash, IconUnlock, IconWarning } from './icons';
+import { IconBroom, IconChair, IconGrip, IconLock, IconPlus, IconSearch, IconSparkle, IconTrash, IconUnlock, IconWarning } from './icons';
 import type { AcademicMode, Effort } from '../types';
+
+interface CardDrag {
+  groupId: string;
+  name: string;
+  x: number;
+  y: number;
+  overGroup: string | null;
+}
 
 interface DragState {
   studentId: string;
@@ -186,12 +200,40 @@ export function GroupsView() {
     window.addEventListener('keydown', key);
   };
 
+  /** Dragging a whole group card to swap its position with another. */
+  const [cardDrag, setCardDrag] = useState<CardDrag | null>(null);
+  const startCardDrag = (e: React.PointerEvent, groupId: string) => {
+    if (e.button !== 0 || !cls) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const name = data.groups.find((g) => g.id === groupId)?.name ?? '';
+    const move = (ev: PointerEvent) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const over = el?.closest('[data-group-id]')?.getAttribute('data-group-id') ?? null;
+      setCardDrag({ groupId, name, x: ev.clientX, y: ev.clientY, overGroup: over && over !== groupId ? over : null });
+    };
+    const finish = (commit: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('keydown', key);
+      setCardDrag((d) => {
+        if (commit && d?.overGroup) swapGroups(cls.id, d.groupId, d.overGroup);
+        return null;
+      });
+    };
+    const up = () => finish(true);
+    const key = (ev: KeyboardEvent) => ev.key === 'Escape' && finish(false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('keydown', key);
+  };
+
   const dragStudent = drag ? data.byId.get(drag.studentId) : undefined;
   const colorBy = useStore((s) => s.colorBy);
   const focus = drag?.studentId ?? hover;
 
   return (
-    <div className={`workspace ${drag ? 'is-dragging' : ''}`}>
+    <div className={`workspace ${drag || cardDrag ? 'is-dragging' : ''}`}>
       <aside className="sidebar sidebar-left">
         <ClassPicker />
         {cls ? (
@@ -208,7 +250,17 @@ export function GroupsView() {
       </aside>
       <main className="groups-wrap">
         {cls && (
-          <GroupsBoard cls={cls} data={data} drag={drag} focus={focus} highlight={highlight} onStartDrag={startDrag} onHover={setHover} />
+          <GroupsBoard
+            cls={cls}
+            data={data}
+            drag={drag}
+            cardDrag={cardDrag}
+            focus={focus}
+            highlight={highlight}
+            onStartDrag={startDrag}
+            onStartCardDrag={startCardDrag}
+            onHover={setHover}
+          />
         )}
       </main>
       <aside className="sidebar sidebar-right">
@@ -216,6 +268,7 @@ export function GroupsView() {
           <>
             <GroupSetupPanel cls={cls} data={data} onCreated={() => void sorter.run()} />
             <GroupSortPanel cls={cls} data={data} sorter={sorter} />
+            <SeatInRoomPanel cls={cls} data={data} />
             <GroupChecks cls={cls} issues={data.issues} onHighlight={setHighlight} />
           </>
         )}
@@ -223,6 +276,11 @@ export function GroupsView() {
       {drag && dragStudent && (
         <div className="drag-ghost" style={{ left: drag.x, top: drag.y, background: chipFill(dragStudent, colorBy) }}>
           {fullName(dragStudent)}
+        </div>
+      )}
+      {cardDrag && (
+        <div className="drag-ghost drag-ghost-card" style={{ left: cardDrag.x, top: cardDrag.y }}>
+          {cardDrag.overGroup ? `Swap with ${data.groups.find((g) => g.id === cardDrag.overGroup)?.name ?? ''}` : cardDrag.name}
         </div>
       )}
     </div>
@@ -328,17 +386,21 @@ function GroupsBoard({
   cls,
   data,
   drag,
+  cardDrag,
   focus,
   highlight,
   onStartDrag,
+  onStartCardDrag,
   onHover,
 }: {
   cls: ClassGroup;
   data: GroupData;
   drag: DragState | null;
+  cardDrag: CardDrag | null;
   focus: string | null;
   highlight: string[];
   onStartDrag: (e: React.PointerEvent, id: string) => void;
+  onStartCardDrag: (e: React.PointerEvent, groupId: string) => void;
   onHover: (id: string | null) => void;
 }) {
   const related = useMemo(() => {
@@ -380,6 +442,8 @@ function GroupsBoard({
             focus={focus}
             highlight={highlight}
             onStartDrag={onStartDrag}
+            onStartCardDrag={onStartCardDrag}
+            cardDrag={cardDrag}
             onHover={onHover}
           />
         ))}
@@ -397,20 +461,24 @@ function GroupCard({
   group: g,
   data,
   drag,
+  cardDrag,
   related,
   focus,
   highlight,
   onStartDrag,
+  onStartCardDrag,
   onHover,
 }: {
   cls: ClassGroup;
   group: Group;
   data: GroupData;
   drag: DragState | null;
+  cardDrag: CardDrag | null;
   related: Map<string, 'compatible' | 'incompatible'>;
   focus: string | null;
   highlight: string[];
   onStartDrag: (e: React.PointerEvent, id: string) => void;
+  onStartCardDrag: (e: React.PointerEvent, groupId: string) => void;
   onHover: (id: string | null) => void;
 }) {
   const colorBy = useStore((s) => s.colorBy);
@@ -434,8 +502,20 @@ function GroupCard({
   };
 
   return (
-    <section className={`group-card ${over ? (blocked ? 'is-blocked' : 'is-drop-target') : ''}`} data-group-id={g.id}>
+    <section
+      className={`group-card ${over ? (blocked ? 'is-blocked' : 'is-drop-target') : ''} ${cardDrag?.overGroup === g.id ? 'is-swap-target' : ''} ${cardDrag?.groupId === g.id ? 'is-card-dragged' : ''}`}
+      data-group-id={g.id}
+    >
       <header className="group-head">
+        <button
+          type="button"
+          className="group-grip"
+          aria-label={`Move ${g.name}: drag onto another group to swap their places`}
+          title="Drag onto another group to swap their places"
+          onPointerDown={(e) => onStartCardDrag(e, g.id)}
+        >
+          <IconGrip size={14} />
+        </button>
         <TextField className="group-name" value={g.name} onCommit={(v) => v.trim() && updateGroup(cls.id, g.id, { name: v.trim() })} aria-label="Group name" />
         <span className={`group-count ${full ? 'is-full' : ''}`} title="Students / places">
           {g.members.length}/{g.capacity}
@@ -677,6 +757,80 @@ function GroupSortPanel({ cls, data, sorter }: { cls: ClassGroup; data: GroupDat
       <Button size="sm" variant="ghost" onClick={() => set({ ...DEFAULT_AUTOSORT })}>
         Reset to defaults
       </Button>
+    </section>
+  );
+}
+
+function SeatInRoomPanel({ cls, data }: { cls: ClassGroup; data: GroupData }) {
+  const rooms = useStore((s) => s.project.rooms);
+  const project = useStore((s) => s.project);
+  const defaultRoom = data.setup.source === 'room' && data.setup.roomId ? data.setup.roomId : useStore.getState().roomId;
+  const [roomId, setRoomId] = useState(defaultRoom);
+  const room = rooms.find((r) => r.id === roomId) ?? rooms[0];
+  const filled = data.groups.filter((g) => g.members.length > 0);
+  const slots = useMemo(() => roomTableGroups(room), [room]);
+  const match = matchGroupsToTables(
+    filled.map((g) => ({ name: g.name, size: g.members.length })),
+    slots,
+  );
+  const outside = cls.students.length - data.groupOf.size;
+
+  const seat = async () => {
+    if (!match.ok) return;
+    const existing = findPlan(project, cls.id, room.id);
+    if (existing && Object.keys(existing.seats).length > 0) {
+      const ok = await useStore.getState().confirm({
+        title: `Replace the seating plan for ${cls.name} in ${room.name}?`,
+        message: 'Each group gets its own table group. You can undo this.',
+        confirmLabel: 'Replace seating plan',
+      });
+      if (!ok) return;
+    }
+    const seats = seatGroupsInRoom(room, cls, filled, slots, match.slots, project.autoSort, Date.now() & 0xffff);
+    replaceSeating(cls.id, room.id, seats);
+    useStore.setState({ mode: 'seating', roomId: room.id, autoSortOpen: false });
+    useStore.getState().toast(`Seated ${filled.length} groups in ${room.name}.`, 'success');
+  };
+
+  return (
+    <section className="panel">
+      <h3 className="panel-title">Seat groups in a room</h3>
+      <select className="field" value={room?.id} onChange={(e) => setRoomId(e.target.value)} aria-label="Room">
+        {rooms.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
+      </select>
+      {filled.length === 0 ? (
+        <p className="hint">Put students in groups first.</p>
+      ) : match.ok ? (
+        <>
+          <ul className="table-match">
+            {filled.map((g, i) => {
+              const nums = slots[match.slots[i]].numbers;
+              return (
+                <li key={g.id}>
+                  <span>{g.name}</span>
+                  <span>
+                    {nums.length === 1 ? 'Table' : 'Tables'} {nums.join(', ')}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {outside > 0 && (
+            <p className="hint">
+              {outside} {outside === 1 ? 'student is' : 'students are'} not in a group and will not get a seat.
+            </p>
+          )}
+          <Button variant="primary" className="btn-block" onClick={seat}>
+            <IconChair /> Seat groups in {room.name}
+          </Button>
+        </>
+      ) : (
+        <p className="hint hint-warn">{match.reason}</p>
+      )}
     </section>
   );
 }

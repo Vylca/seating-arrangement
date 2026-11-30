@@ -30,7 +30,7 @@ The same command works on Linux (installs to `~/.local/share/seating-planner` wi
 
 **Classes**
 - Import classes from CSV (comma, semicolon or tab; UTF-8, UTF-16 or Windows-1252). Columns are detected automatically in English or French and can be remapped before importing.
-- Edit students, disruption level (0–5), academic level (1–5), "works well with" and "keep apart from" relationships, and notes.
+- Edit students, disruption level (0–5), academic level (1–5), "works well with" and "keep apart from" relationships, and notes. When adding a relationship, start typing a name: Tab or ↓ completes it, Enter adds it.
 
 **Seating plan**
 - Drag students from the list onto seats, between seats (swap) or back to the list.
@@ -43,6 +43,8 @@ The same command works on Linux (installs to `~/.local/share/seating-planner` wi
 - Work in groups instead of a seating plan: each group is a box with a name, a number of places and a list of students.
 - Say which groups you have ("6 groups of 5 places", or the tables of one of your rooms) and the app lists the even ways to split the class, e.g. 24 students as "4 groups of 5 and 1 group of 4" or "6 groups of 4", marking the one closest to your ideal group size. Picking one makes the groups and sorts students into them.
 - The same auto sort settings apply (incompatible students never in the same group, compatible students together, disruptive students spread out, academic balance), plus drag and drop between groups, swapping, and locking students in a group.
+- Reorder groups by dragging a group's handle onto another group: they swap places, and groups still called "Group N" are renumbered, so Group 1 and Group 3 trade students.
+- Seat groups in a room: when a room's table groups can hold your groups, each group gets its own table group (in order where sizes allow) and the seating plan is filled in.
 - Export the groups as a PDF of boxes, print them, or export CSV.
 
 Projects are saved as `.seatplan` files (JSON). Work is also autosaved locally so nothing is lost if the app closes.

@@ -304,10 +304,16 @@ const SHORTCUTS: [string, [string, string][]][] = [
     ],
   ],
   [
+    'Classes',
+    [['Add a relationship', 'Type part of a name, Tab or ↓ to complete, Enter to add']],
+  ],
+  [
     'Groups',
     [
       ['Suggest groups', 'Enter the groups you have, then pick one of the suggestions'],
       ['Move a student', 'Drag into another group, or onto a student to swap'],
+      ['Swap two groups', 'Drag a group by its handle onto another group'],
+      ['Seat groups at tables', 'Seat groups in a room, in the right-hand panel'],
       ['Lock in a group', 'Right-click a student, or click the lock'],
       ['Sort again', `${modKey}K`],
       ['Save as PDF', `${modKey}E`],

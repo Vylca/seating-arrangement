@@ -1,6 +1,6 @@
 import type { AutoSortSettings, ClassGroup, Group, GroupPlan, GroupSetup, Room } from '../types';
-import { roomSeats, tableGroups } from './geometry';
-import type { SolverInput } from './solver';
+import { frontDistanceFn, neighborPairs, roomSeats, tableGroups, tableNumbers, type Seat } from './geometry';
+import { SeatSolver, type SolverInput } from './solver';
 
 // ---------------------------------------------------------------------------
 // Suggesting group sizes
@@ -158,5 +158,124 @@ export function membersFromSeats(groups: Group[], seats: Record<string, string>)
     }
     out[g.id] = list;
   }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Seating groups at a room's tables
+// ---------------------------------------------------------------------------
+
+export interface TableGroupSlot {
+  /** Seats of the tables that touch each other, in seat order. */
+  seats: Seat[];
+  /** Table numbers (as shown on the seating plan) in this table group. */
+  numbers: number[];
+}
+
+/** Table groups of a room in reading order (front row first, left to right). */
+export function roomTableGroups(room: Room): TableGroupSlot[] {
+  const groups = tableGroups(room);
+  const numbers = tableNumbers(room);
+  const byGroup = new Map<number, TableGroupSlot>();
+  for (const seat of roomSeats(room)) {
+    const g = groups.get(seat.tableId);
+    if (g === undefined) continue;
+    if (!byGroup.has(g)) byGroup.set(g, { seats: [], numbers: [] });
+    const slot = byGroup.get(g)!;
+    slot.seats.push(seat);
+    const n = numbers.get(seat.tableId);
+    if (n !== undefined && !slot.numbers.includes(n)) slot.numbers.push(n);
+  }
+  const slots = [...byGroup.values()];
+  slots.forEach((s) => s.numbers.sort((a, b) => a - b));
+  return slots.sort((a, b) => (a.numbers[0] ?? 0) - (b.numbers[0] ?? 0));
+}
+
+export type TableMatch = { ok: true; slots: number[] } | { ok: false; reason: string };
+
+/**
+ * Give each group its own table group with enough seats. Keeps group order where possible
+ * (Group 1 at the first table group that fits, and so on), otherwise fits the largest
+ * groups first.
+ */
+export function matchGroupsToTables(groups: { name: string; size: number }[], slots: { seats: unknown[] }[]): TableMatch {
+  if (groups.length === 0) return { ok: false, reason: 'There are no groups yet.' };
+  if (groups.length > slots.length) {
+    return {
+      ok: false,
+      reason: `${groups.length} groups but only ${slots.length} table ${slots.length === 1 ? 'group' : 'groups'} in this room.`,
+    };
+  }
+  const cap = slots.map((s) => s.seats.length);
+  // 1. In order.
+  const used = new Set<number>();
+  const inOrder: number[] = [];
+  for (const g of groups) {
+    const i = cap.findIndex((c, k) => !used.has(k) && c >= g.size);
+    if (i < 0) break;
+    used.add(i);
+    inOrder.push(i);
+  }
+  if (inOrder.length === groups.length) return { ok: true, slots: inOrder };
+  // 2. Largest groups first, each to the smallest table group that fits.
+  const order = groups.map((_, i) => i).sort((a, b) => groups[b].size - groups[a].size);
+  const taken = new Set<number>();
+  const out = new Array<number>(groups.length);
+  for (const gi of order) {
+    let best = -1;
+    for (let k = 0; k < cap.length; k++) {
+      if (taken.has(k) || cap[k] < groups[gi].size) continue;
+      if (best < 0 || cap[k] < cap[best]) best = k;
+    }
+    if (best < 0) {
+      const biggest = Math.max(...cap);
+      return {
+        ok: false,
+        reason:
+          groups[gi].size > biggest
+            ? `${groups[gi].name} has ${groups[gi].size} students but the largest table group seats ${biggest}.`
+            : `Not enough table groups are large enough for all the groups.`,
+      };
+    }
+    taken.add(best);
+    out[gi] = best;
+  }
+  return { ok: true, slots: out };
+}
+
+/**
+ * Seat each group at its table group. Within a table the seat optimiser still applies
+ * (compatible neighbours, disruptive students apart, near the front...).
+ */
+export function seatGroupsInRoom(
+  room: Room,
+  cls: ClassGroup,
+  groups: Group[],
+  slots: TableGroupSlot[],
+  match: number[],
+  settings: AutoSortSettings,
+  seed = 1,
+): Record<string, string> {
+  const front = frontDistanceFn(room);
+  const all = roomSeats(room).map((s) => front(s));
+  const minF = Math.min(...all);
+  const span = Math.max(...all) - minF || 1;
+  const out: Record<string, string> = {};
+  groups.forEach((g, gi) => {
+    const slot = slots[match[gi]];
+    if (!slot || g.members.length === 0) return;
+    const members = new Set(g.members);
+    const input: SolverInput = {
+      seats: slot.seats.map((s) => ({ id: s.id, group: 0, front: (front(s) - minF) / span })),
+      neighbors: neighborPairs(slot.seats, settings.neighborDistance),
+      students: cls.students.filter((s) => members.has(s.id)).map((s) => ({ id: s.id, disruption: s.disruption, academic: s.academic })),
+      relations: cls.relations.filter((r) => members.has(r.a) && members.has(r.b)),
+      locked: {},
+      current: {},
+      settings: { ...settings, effort: 'quick', startFresh: true, stabilityWeight: 0 },
+      seed: seed + gi,
+    };
+    Object.assign(out, new SeatSolver(input).runSync().seats);
+  });
   return out;
 }

@@ -13,6 +13,7 @@ import {
   updateStudent,
 } from '../store/actions';
 import { academicColor, disruptionColor } from '../lib/theme';
+import { fold, rankStudents } from '../lib/search';
 import { commands } from '../commands';
 import { Button, IconButton, Pips, TextField } from './ui';
 import { IconClose, IconDownload, IconPlus, IconSearch, IconTrash, IconUpload } from './icons';
@@ -271,43 +272,99 @@ function RelationCell({ cls, s, type }: { cls: ClassGroup; s: Student; type: Rel
 }
 
 function RelationPicker({ cls, s, type, onClose }: { cls: ClassGroup; s: Student; type: RelationType; onClose: () => void }) {
+  /** What the teacher typed. */
   const [q, setQ] = useState('');
+  /** Highlighted match. */
+  const [active, setActive] = useState(0);
+  /** True once Tab / ↓ has filled the field with the highlighted name. */
+  const [completed, setCompleted] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose();
     window.addEventListener('pointerdown', onDown);
     return () => window.removeEventListener('pointerdown', onDown);
   }, [onClose]);
   const relOf = (id: string) => cls.relations.find((r) => (r.a === s.id && r.b === id) || (r.b === s.id && r.a === id))?.type;
-  const others = cls.students
-    .filter((o) => o.id !== s.id && (!q || fullName(o).toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => a.firstName.localeCompare(b.firstName));
+  const matches = rankStudents(
+    cls.students.filter((o) => o.id !== s.id),
+    q,
+  );
+  const current = matches[Math.min(active, matches.length - 1)];
+  const shown = completed && current ? fullName(current) : q;
+  // Inline suggestion: the rest of the highlighted name, when it continues what was typed.
+  const ghost = !completed && q && current && fold(fullName(current)).startsWith(fold(q)) ? fullName(current).slice(q.length) : '';
+
+  useEffect(() => {
+    listRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+  }, [active, q]);
+
+  const toggle = (o: Student) => {
+    setRelation(cls.id, s.id, o.id, relOf(o.id) === type ? null : type);
+    setQ('');
+    setActive(0);
+    setCompleted(false);
+  };
+
+  const step = (dir: 1 | -1) => {
+    if (!matches.length) return;
+    if (!completed) {
+      setCompleted(true);
+      if (dir === -1) setActive((a) => (a - 1 + matches.length) % matches.length);
+      return;
+    }
+    setActive((a) => (a + dir + matches.length) % matches.length);
+  };
+
   return (
     <div className="menu menu-left picker" ref={ref}>
-      <input
-        className="field"
-        autoFocus
-        placeholder="Type a name"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Escape') onClose();
-          if (e.key === 'Enter' && others[0]) {
-            setRelation(cls.id, s.id, others[0].id, relOf(others[0].id) === type ? null : type);
-            setQ('');
-          }
-        }}
-      />
-      <div className="picker-list">
-        {others.map((o) => {
+      <div className="autocomplete">
+        <span className="autocomplete-ghost" aria-hidden="true">
+          <span className="autocomplete-typed">{shown}</span>
+          {ghost}
+        </span>
+        <input
+          className="field"
+          autoFocus
+          placeholder="Type a name"
+          value={shown}
+          role="combobox"
+          aria-expanded="true"
+          aria-autocomplete="inline"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setActive(0);
+            setCompleted(false);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') onClose();
+            else if (e.key === 'Tab' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              step(e.key === 'Tab' && e.shiftKey ? -1 : 1);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              step(-1);
+            } else if (e.key === 'Enter' && current) {
+              e.preventDefault();
+              toggle(current);
+            }
+          }}
+        />
+      </div>
+      <div className="picker-list" ref={listRef} role="listbox">
+        {matches.map((o, i) => {
           const rel = relOf(o.id);
+          const isActive = current?.id === o.id && (q !== '' || completed);
           return (
             <button
               type="button"
               key={o.id}
-              className={`menu-item ${rel === type ? 'is-checked' : ''}`}
-              onClick={() => setRelation(cls.id, s.id, o.id, rel === type ? null : type)}
+              role="option"
+              aria-selected={isActive}
+              className={`menu-item ${rel === type ? 'is-checked' : ''} ${isActive ? 'is-active' : ''}`}
+              onPointerEnter={() => setActive(i)}
+              onClick={() => toggle(o)}
             >
               <span className="picker-check">{rel === type ? '✓' : ''}</span>
               {fullName(o)}
@@ -315,8 +372,9 @@ function RelationPicker({ cls, s, type, onClose }: { cls: ClassGroup; s: Student
             </button>
           );
         })}
-        {others.length === 0 && <p className="empty-note">No match.</p>}
+        {matches.length === 0 && <p className="empty-note">No match.</p>}
       </div>
+      <p className="picker-hint">Tab or ↓ completes the name, Enter adds it.</p>
     </div>
   );
 }

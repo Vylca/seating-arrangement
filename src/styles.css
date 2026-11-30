@@ -1497,6 +1497,63 @@ select.field {
   background: var(--surface);
 }
 
+.group-grip {
+  flex: none;
+  width: 20px;
+  height: 26px;
+  margin-left: -4px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+}
+
+.group-grip:hover {
+  color: var(--text);
+  background: rgba(29, 35, 48, 0.06);
+}
+
+.group-card.is-swap-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent);
+  background: #f7f9ff;
+}
+
+.group-card.is-card-dragged {
+  opacity: 0.45;
+}
+
+.drag-ghost-card {
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.table-match {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+
+.table-match li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.table-match li span:last-child {
+  color: var(--text-2);
+}
+
 .group-count {
   font-size: 12px;
   font-weight: 600;
@@ -1926,13 +1983,107 @@ select.field {
   flex-direction: column;
 }
 
+.autocomplete {
+  position: relative;
+}
+
+.autocomplete > .field,
+.autocomplete > .field:hover,
+.autocomplete > .field:focus {
+  position: relative;
+  z-index: 1;
+  /* Transparent so the suggested completion behind the text shows through
+     (overrides the table cell input styles). */
+  background: transparent !important;
+  border-color: var(--accent) !important;
+}
+
+.autocomplete-ghost {
+  position: absolute;
+  inset: 0;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  white-space: pre;
+  overflow: hidden;
+  color: var(--text-3);
+  background: var(--surface);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.autocomplete-typed {
+  visibility: hidden;
+}
+
+.picker .menu-item.is-active {
+  background: var(--accent-soft);
+}
+
+.picker .menu-item:hover {
+  background: var(--accent);
+}
+
+.picker-hint {
+  margin: 2px 4px 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
 .picker-check {
   width: 14px;
   color: var(--accent);
   font-weight: 700;
 }
 
-.menu-item:hover .picker-check {
+.menu-item:hover .autocomplete {
+  position: relative;
+}
+
+.autocomplete > .field,
+.autocomplete > .field:hover,
+.autocomplete > .field:focus {
+  position: relative;
+  z-index: 1;
+  /* Transparent so the suggested completion behind the text shows through
+     (overrides the table cell input styles). */
+  background: transparent !important;
+  border-color: var(--accent) !important;
+}
+
+.autocomplete-ghost {
+  position: absolute;
+  inset: 0;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  white-space: pre;
+  overflow: hidden;
+  color: var(--text-3);
+  background: var(--surface);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.autocomplete-typed {
+  visibility: hidden;
+}
+
+.picker .menu-item.is-active {
+  background: var(--accent-soft);
+}
+
+.picker .menu-item:hover {
+  background: var(--accent);
+}
+
+.picker-hint {
+  margin: 2px 4px 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.picker-check {
   color: #fff;
 }
 
